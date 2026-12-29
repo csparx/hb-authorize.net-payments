@@ -116,3 +116,23 @@ test('report: other sites, unknown stages and bad accounts are refused or droppe
   assert.equal(attemptRows(net.calls).length, 1);
   assert.equal(attemptRows(net.calls)[0].row.account, null);
 });
+
+test('a card number typed into a text box is never stored in payment_attempts', async () => {
+  net = installFetch();
+  const res = await runCharge(validBody({ company: 'Acme 4111 1111 1111 1111', phone: '4111-1111-1111-1111' }));
+  assert.equal(res.statusCode, 400); // rejected by validation because of the card number
+  const [{ row }] = attemptRows(net.calls);
+  assert.equal(row.stage, 'validation');
+  assert.equal(row.company, '[removed: looked like a card number]');
+  assert.equal(row.phone, '[removed: looked like a card number]');
+  assert.equal(row.email, 'ada@example.com', 'other fields are kept');
+  assert.equal(JSON.stringify(row).includes('4111'), false);
+});
+
+test('browser reports cannot store a card number either', async () => {
+  net = installFetch();
+  await runReport({ stage: 'card_read', reason: 'Accept.js', message: 'card 5424 0000 0000 0015 failed', account: 'pw' });
+  const [{ row }] = attemptRows(net.calls);
+  assert.equal(row.message, '[removed: looked like a card number]');
+  assert.equal(row.reason, 'Accept.js');
+});
