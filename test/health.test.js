@@ -2,7 +2,7 @@ import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import {
-  FORM_MARKERS, accountCheck, attemptsCheck, payPageCheck, runChecks, siteCheck, transactionsCheck, turnstileCheck,
+  confirmed, FORM_MARKERS, accountCheck, attemptsCheck, payPageCheck, runChecks, siteCheck, transactionsCheck, turnstileCheck,
 } from '../lib/health.js';
 import { buildAlert, decideAlert } from '../lib/monitor.js';
 import { renderStatus } from '../api/status.js';
@@ -131,7 +131,7 @@ test('runChecks: everything healthy reports all systems go', async () => {
     if (u.includes('/wp-json/')) return res('{"name":"x"}');
     return res('<html>fine</html>');
   };
-  const run = await runChecks({ env: env(), fetchImpl: f, siteDeps: tlsWith(60) });
+  const run = await runChecks({ env: env(), fetchImpl: f, siteDeps: tlsWith(60), retryPauseMs: 0 });
   const bad = run.checks.filter((c) => c.status !== 'ok');
   assert.deepEqual(bad, []);
   assert.equal(run.overall, 'ok');
@@ -212,4 +212,16 @@ test('a certificate that does not cover the address is explained plainly', async
   const r = await siteCheck('www.pelice-expo.com', f, Date.now(), tlsWith(60));
   assert.equal(r.status, 'fail');
   assert.match(r.detail, /doesn't cover www\.pelice-expo\.com/);
+});
+
+test('a single failed attempt that works on retry is not reported as broken', async () => {
+  let n = 0;
+  const flaky = async () => (n++ === 0 ? { status: 'fail', detail: 'Homepage did not answer within 15 seconds.' } : { status: 'ok', detail: 'Up.' });
+  const r = await confirmed(flaky, { pauseMs: 0 });
+  assert.equal(r.status, 'ok');
+  assert.match(r.detail, /fine on retry/);
+  let m = 0;
+  const down = async () => { m++; return { status: 'fail', detail: 'down' }; };
+  assert.equal((await confirmed(down, { pauseMs: 0 })).status, 'fail');
+  assert.equal(m, 2);
 });
