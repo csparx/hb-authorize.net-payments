@@ -246,3 +246,15 @@ test('staff issue-links page: up or broken', async () => {
   assert.equal((await issueLinksCheck(async () => res('<p>hi</p>'))).status, 'fail');
   assert.equal((await issueLinksCheck(async () => res('', 500))).status, 'fail');
 });
+
+test('alerts: a slow homepage shows on the dashboard but never emails, coming or going', async () => {
+  const slow = await siteCheck('x.com', async (url) => {
+    if (!url.includes('/wp-json/')) await new Promise((r) => setTimeout(r, 0));
+    return url.includes('/wp-json/') ? res('{"a":1}') : res('<html>ok</html>');
+  }, Date.now(), tlsWith(60));
+  assert.equal(slow.status, 'ok');
+  const quietWarn = { ...c('site_x', 'warn', 'Very slow homepage (12.0s).'), quiet: true };
+  assert.equal(decideAlert(run([quietWarn]), run([c('site_x', 'ok')])), null);
+  assert.equal(decideAlert(run([c('site_x', 'ok')]), run([quietWarn])), null);
+  assert.equal(decideAlert(run([c('site_x', 'fail', 'down')]), run([quietWarn])).kind, 'new');
+});
