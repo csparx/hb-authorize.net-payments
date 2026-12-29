@@ -107,14 +107,14 @@ main{max-width:1060px;margin:0 auto;padding:28px 20px 60px}
 .meta{margin-left:auto;text-align:right;font-size:14px}.meta b{font-size:16px}
 button{font:inherit;font-weight:600;padding:9px 16px;border-radius:8px;border:1px solid #c9c9ce;background:#fff;cursor:pointer;margin-top:8px}button:disabled{opacity:.6;cursor:wait}
 .summary{display:flex;gap:18px;margin:16px 2px 6px;color:var(--muted);font-size:14px;flex-wrap:wrap}.summary b{color:var(--ink)}
-.timeline{display:flex;gap:2px;margin:10px 0 4px;height:26px;align-items:stretch}.tick{flex:1;min-width:3px;border-radius:2px;background:var(--ok)}.tick.warn{background:#e0a422}.tick.fail{background:var(--fail)}
+.timeline{display:flex;justify-content:flex-end;gap:2px;margin:10px 0 4px;height:26px;align-items:stretch}.tick{flex:1;min-width:3px;max-width:14px;border-radius:2px;background:var(--ok)}.tick.warn{background:#e0a422}.tick.fail{background:var(--fail)}
 .tl-legend{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:22px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(480px,1fr));gap:16px}
 @media(max-width:560px){.grid{grid-template-columns:1fr}.meta{margin-left:0;text-align:left}}
 .group{background:#fff;border:1px solid var(--line);border-radius:12px;padding:6px 0 4px}
 .group h2{font-size:15px;margin:0;padding:12px 16px 10px;display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--line)}
 .count{margin-left:auto;font-weight:400;color:var(--muted);font-size:13px}
-ul{list-style:none;margin:0;padding:0}.row{display:grid;grid-template-columns:14px minmax(150px,34%) 1fr;gap:10px;padding:9px 16px;border-bottom:1px solid #f0f0f2;align-items:baseline}.row:last-child{border-bottom:0}
+ul{list-style:none;margin:0;padding:0}.row{display:grid;grid-template-columns:14px 1fr;column-gap:10px;row-gap:1px;padding:9px 16px;border-bottom:1px solid #f0f0f2;align-items:baseline}.row .detail{grid-column:2;font-size:14px}.label{overflow-wrap:anywhere}.row:last-child{border-bottom:0}
 .row.warn{background:#fffaf0}.row.fail{background:#fff6f5}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block;background:var(--ok);flex:none;transform:translateY(1px)}
 .warn>.dot,.row.warn .dot,.group.warn h2 .dot{background:#e0a422}.fail>.dot,.row.fail .dot,.group.fail h2 .dot{background:var(--fail)}
