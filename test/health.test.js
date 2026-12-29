@@ -142,26 +142,47 @@ test('runChecks: everything healthy reports all systems go', async () => {
 const run = (checks) => ({ overall: checks.some((c) => c.status === 'fail') ? 'fail' : checks.some((c) => c.status === 'warn') ? 'warn' : 'ok', checks });
 const c = (id, status, detail = '', group = 'WordPress sites') => ({ id, name: id, group, status, detail });
 
-test('alerts: new problem emails once, not again next run; reminder after 6h; recovery emails', () => {
-  const now = Date.now();
+test('alerts: a new problem emails once and never repeats while unchanged', () => {
+  const healthy = run([c('site_a', 'ok'), c('site_b', 'ok')]);
   const broken = run([c('site_a', 'fail', 'down'), c('site_b', 'ok')]);
-  assert.equal(decideAlert(broken, run([c('site_a', 'ok'), c('site_b', 'ok')]), null, now).kind, 'new');
-  assert.equal(decideAlert(broken, broken, new Date(now - 3600000).toISOString(), now), null);
-  assert.equal(decideAlert(broken, broken, new Date(now - 7 * 3600000).toISOString(), now).kind, 'reminder');
-  assert.equal(decideAlert(run([c('site_a', 'ok')]), broken, null, now).kind, 'recovered');
-  assert.equal(decideAlert(run([c('site_a', 'ok')]), run([c('site_a', 'ok')]), null, now), null);
+  assert.equal(decideAlert(broken, healthy).kind, 'new');
+  assert.equal(decideAlert(broken, broken), null);
+  assert.equal(decideAlert(broken, broken), null, 'still no email hours later');
+  assert.equal(decideAlert(healthy, healthy), null);
 });
-test('alerts: a second person getting stuck is a new alert even though the check was already amber', () => {
+test('alerts: amber getting worse to broken is new; broken easing to amber is not', () => {
+  const amber = run([c('site_a', 'warn', 'cert expires in 10 days')]);
+  const red = run([c('site_a', 'fail', 'cert expired')]);
+  assert.equal(decideAlert(red, amber).kind, 'new');
+  assert.equal(decideAlert(amber, red), null);
+});
+test('alerts: each fix sends a resolved email, even while other problems stay open', () => {
+  const both = run([c('site_a', 'fail', 'down'), c('site_b', 'fail', 'down'), c('quiet', 'warn', '19 days', 'Customer activity (last 24 hours)')]);
+  const oneFixed = run([c('site_a', 'ok', 'Up'), c('site_b', 'fail', 'down'), c('quiet', 'warn', '19 days', 'Customer activity (last 24 hours)')]);
+  const d = decideAlert(oneFixed, both);
+  assert.equal(d.kind, 'resolved');
+  const m = buildAlert(d, {});
+  assert.match(m.subject, /Resolved: site_a/);
+  assert.match(m.text, /Still open/);
+  assert.match(m.text, /site_b/);
+  const allGood = run([c('site_a', 'ok'), c('site_b', 'ok')]);
+  assert.match(buildAlert(decideAlert(allGood, oneFixed), {}).subject, /Resolved: all systems go/);
+});
+test('alerts: another person getting stuck is new; the 24-hour window moving on is silent', () => {
   const g = 'Customer activity (last 24 hours)';
   const one = run([c('attempts', 'warn', '1 problem from about 1 person', g)]);
   const two = run([c('attempts', 'warn', '2 problems from about 2 people', g)]);
-  assert.equal(decideAlert(one, one, null), null);
-  assert.equal(decideAlert(two, one, null).kind, 'new');
+  assert.equal(decideAlert(one, one), null);
+  assert.equal(decideAlert(two, one).kind, 'new');
+  assert.equal(decideAlert(one, two), null, 'fewer, because one aged out');
+  assert.equal(decideAlert(run([c('attempts', 'ok', 'Nobody', g)]), one), null, 'aging out is not a fix');
 });
-test('alert email names the problem and links to the status page', () => {
-  const m = buildAlert({ kind: 'new', problems: [c('page_hb', 'fail', 'Link sends people to Wufoo', 'Payment pages')], fresh: [] }, { STATUS_KEY: 'k' });
-  assert.match(m.subject, /Problem: page_hb/);
-  assert.match(m.text, /Wufoo/);
+test('alert email for a new problem lists it first and links to the status page', () => {
+  const prev = run([c('page_hb', 'ok'), c('site_b', 'fail', 'down')]);
+  const cur = run([c('page_hb', 'fail', 'Link sends people to Wufoo', 'Payment pages'), c('site_b', 'fail', 'down')]);
+  const m = buildAlert(decideAlert(cur, prev), { STATUS_KEY: 'k' });
+  assert.match(m.subject, /Problem: page_hb$/);
+  assert.ok(m.text.indexOf('Wufoo') < m.text.indexOf('Still open'));
   assert.match(m.text, /\/status\?key=k/);
 });
 
@@ -191,14 +212,4 @@ test('a certificate that does not cover the address is explained plainly', async
   const r = await siteCheck('www.pelice-expo.com', f, Date.now(), tlsWith(60));
   assert.equal(r.status, 'fail');
   assert.match(r.detail, /doesn't cover www\.pelice-expo\.com/);
-});
-
-test('alerts: the last broken item clearing sends a "fixed" email even if amber items remain', () => {
-  const before = run([c('site_a', 'fail', 'down'), c('quiet', 'warn', '19 days')]);
-  const after = run([c('site_a', 'ok', 'Up'), c('quiet', 'warn', '19 days')]);
-  const d = decideAlert(after, before, null);
-  assert.equal(d.kind, 'recovered');
-  const m = buildAlert(d, {});
-  assert.match(m.subject, /Fixed: nothing is broken now/);
-  assert.match(m.text, /19 days/);
 });

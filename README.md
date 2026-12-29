@@ -106,8 +106,8 @@ the card lookup are reachable; real people turned away in the last 24h; payments
 erroring; days since the last payment; and every WordPress site in `HEALTH_SITES` (homepage up and fast, no
 "critical error" / database error / maintenance page, `/wp-json/` answering, SSL certificate not expiring).
 
-`HEALTH_ALERT_EMAIL` gets an email when something new breaks or needs a look, every 6 hours while something
-stays broken, and when everything recovers.
+`HEALTH_ALERT_EMAIL` gets an email only when something changes: a new problem appears (or gets worse, or more
+people get stuck paying), or a problem is resolved. A problem that's already been reported never emails again.
 
 ## Develop / test
 ```

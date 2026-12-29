@@ -141,7 +141,7 @@ ${runs.length ? `<div class="timeline" aria-label="Last 24 hours of checks">${ti
 <div class="grid">${groupHtml}</div>
 <h3>People who tried to pay and couldn't (last 7 days)</h3>
 ${attemptsHtml}
-<p class="foot">Checks run every 15 minutes. An email goes out when something new breaks, every ${6} hours while it stays broken, and when it recovers. This page refreshes itself every 2 minutes.</p>
+<p class="foot">Checks run every 15 minutes. An email goes out only when something new breaks or needs a look, or when something is resolved. A problem that's already been reported doesn't email again. This page refreshes itself every 2 minutes.</p>
 </main>
 <script>
 document.getElementById('run').addEventListener('click', function () {
