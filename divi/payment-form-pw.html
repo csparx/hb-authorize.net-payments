@@ -357,8 +357,8 @@
           if (r.data.fields) Object.keys(r.data.fields).forEach(function (k) { setErr(k === 'turnstileToken' ? 'turnstile' : k === 'opaqueData' ? 'card' : k, r.data.fields[k]); });
           setBusy(false);
           showAlert(r.data.error || 'We could not process your payment. Please try again.');
-        }, function () { clearTimeout(timer); resetTurnstile(); lockUnknown(); });
-    }, function (err) { setBusy(false); showAlert(err.message || 'We could not read your card details. Please check them and try again.'); });
+        }, function (e) { clearTimeout(timer); resetTurnstile(); report('connection_lost', e && (e.name + ': ' + e.message), 'no response from /api/charge; told not to resubmit'); lockUnknown(); });
+    }, function (err) { var m = err.message || 'We could not read your card details. Please check them and try again.'; report('card_read', 'Accept.js', m); setBusy(false); showAlert(m); });
   });
   /* ---------- wiring ---------- */
   $('hbp-invoiceAmount').addEventListener('input', recalc);
@@ -370,10 +370,11 @@
   function loadScript(src) {
     return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = src; s.async = true; s.onload = res; s.onerror = function () { rej(new Error('Could not load ' + src)); }; document.head.appendChild(s); });
   }
+  function report(stage, reason, msg) { try { var b = JSON.stringify({ account: state.account, environment: state.cfg && state.cfg.environment, stage: stage, reason: String(reason || '').slice(0, 300), message: String(msg || '').slice(0, 300), page: location.pathname }); if (navigator.sendBeacon) navigator.sendBeacon(API_BASE + '/api/report', new Blob([b], { type: 'text/plain' })); } catch (e) {} }
   function fatal(msg) { $('hbp-submit').textContent = 'Unavailable'; showAlert(msg); }
   function init() {
     state.account = detectAccount();
-    if (!state.account) return fatal('This payment page is not set up correctly. Please contact Hatton-Brown.');
+    if (!state.account) { report('page_setup', 'no account for this page', ''); return fatal('This payment page is not set up correctly. Please contact Hatton-Brown.'); }
     fetch(API_BASE + '/api/config?account=' + encodeURIComponent(state.account))
       .then(function (r) { if (!r.ok) throw new Error('config'); return r.json(); })
       .then(function (cfg) {
@@ -394,12 +395,12 @@
           appearance: 'interaction-only',
           callback: function (t) { state.tsToken = t; setErr('turnstile', ''); },
           'expired-callback': function () { state.tsToken = ''; },
-          'error-callback': function () { state.tsToken = ''; }
+          'error-callback': function (code) { state.tsToken = ''; report('security_check', 'turnstile widget error ' + code, ''); }
         });
         $('hbp-submit').disabled = false;
         recalc();
       })
-      .catch(function () { fatal('The payment form could not load. Please refresh the page or contact Hatton-Brown.'); });
+      .catch(function (e) { var m = 'The payment form could not load. Please refresh the page or contact Hatton-Brown.'; report('form_load', e && e.message, m); fatal(m); });
   }
   recalc();
   init();

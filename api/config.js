@@ -2,9 +2,10 @@
 // apiLoginId + clientKey are public by design (Accept.js needs them). The transaction key is never returned.
 
 import { getAccount, isAllowedAccount } from '../lib/accounts.js';
-import { applyCors, sendJson } from '../lib/http.js';
+import { logAttempt } from '../lib/attempts.js';
+import { applyCors, clientIp, sendJson } from '../lib/http.js';
 
-export default function handler(req, res) {
+export default async function handler(req, res) {
   const cors = applyCors(req, res, 'GET');
 
   if (req.method === 'OPTIONS') {
@@ -23,7 +24,18 @@ export default function handler(req, res) {
   const account = getAccount(code);
   if (!account) {
     console.error(`config: account "${code}" is not fully configured`);
-    return sendJson(res, 500, { error: 'This payment account is not available right now.' });
+    const error = 'This payment account is not available right now.';
+    await logAttempt({
+      stage: 'form_config',
+      httpStatus: 500,
+      reason: 'account not fully configured',
+      message: error,
+      account: code,
+      ip: clientIp(req),
+      userAgent: req.headers['user-agent'],
+      pageUrl: req.headers.referer,
+    });
+    return sendJson(res, 500, { error });
   }
 
   return sendJson(res, 200, {

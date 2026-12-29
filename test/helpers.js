@@ -1,3 +1,4 @@
+import { resetAttemptLog } from '../lib/attempts.js';
 import { resetRateLimit } from '../lib/ratelimit.js';
 
 export const ENV = {
@@ -17,6 +18,7 @@ export function setEnv(extra = {}) {
   for (const k of Object.keys(process.env)) if (k.startsWith('AUTHNET_') || k === 'VERCEL_ENV' || ['RESEND_API_KEY', 'EMAIL_FROM', 'INTERNAL_NOTIFY_EMAIL', 'SANDBOX_NOTIFY_EMAIL', 'EMAIL_REPLY_TO', 'EMAIL_TIMEZONE'].includes(k)) delete process.env[k];
   Object.assign(process.env, ENV, extra);
   resetRateLimit();
+  resetAttemptLog();
 }
 
 export function mockRes() {

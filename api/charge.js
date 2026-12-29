@@ -7,6 +7,7 @@ import { chargeCard } from '../lib/authnet.js';
 import { sendPaymentEmails } from '../lib/email.js';
 import { applyCors, clientIp, parseBody, sendJson } from '../lib/http.js';
 import { computeAmounts, legacyTotalString } from '../lib/money.js';
+import { contactFields, logAttempt } from '../lib/attempts.js';
 import { checkRateLimit } from '../lib/ratelimit.js';
 import { insertTransaction, updateTransaction } from '../lib/supabase.js';
 import { verifyTurnstile } from '../lib/turnstile.js';
@@ -29,24 +30,41 @@ export default async function handler(req, res) {
   // Real browsers always send Origin on a cross-origin POST.
   if (!cors.allowed) return sendJson(res, 403, { error: 'Origin not allowed.' });
 
+  const ip = clientIp(req);
   const body = parseBody(req);
-  if (!body) return sendJson(res, 400, { error: 'Invalid request.' });
+  // Turns the request away AND records it in payment_attempts, so staff can follow up.
+  const reject = async (status, payload, stage, reason = null, environment = null) => {
+    await logAttempt({
+      stage,
+      httpStatus: status,
+      reason,
+      message: payload.error,
+      ip,
+      userAgent: req.headers['user-agent'],
+      pageUrl: req.headers.referer,
+      environment,
+      ...contactFields(body),
+    });
+    return sendJson(res, status, payload);
+  };
+
+  if (!body) return reject(400, { error: 'Invalid request.' }, 'bad_request');
 
   if (typeof body[HONEYPOT_FIELD] === 'string' && body[HONEYPOT_FIELD].trim() !== '') {
-    return sendJson(res, 400, { error: GENERIC_REJECT });
+    return reject(400, { error: GENERIC_REJECT }, 'honeypot');
   }
 
   // 1. Validate account (allowlist) and all required fields.
   const v = validateCharge(body);
   if (!v.ok) {
-    return sendJson(res, 400, { error: Object.values(v.errors)[0], fields: v.errors });
+    return reject(400, { error: Object.values(v.errors)[0], fields: v.errors }, 'validation', Object.keys(v.errors).join(','));
   }
   const values = v.values;
 
   const account = getAccount(values.account);
   if (!account) {
     console.error(`charge: account "${values.account}" is not fully configured`);
-    return sendJson(res, 500, { error: 'This payment account is not available right now.' });
+    return reject(500, { error: 'This payment account is not available right now.' }, 'account_unavailable');
   }
 
   // 2. Recalculate fee + total server-side. Browser-sent totals are never used for the charge.
@@ -57,30 +75,49 @@ export default async function handler(req, res) {
     values.expectedTotal !== amounts.totalCharged &&
     values.expectedTotal !== legacyTotalString(values.invoiceCents, values.cardFunding)
   ) {
-    return sendJson(res, 409, {
-      error: `The total changed to $${amounts.totalCharged}. Please review it and submit again.`,
-    });
+    return reject(
+      409,
+      { error: `The total changed to $${amounts.totalCharged}. Please review it and submit again.` },
+      'total_changed',
+      `page showed ${values.expectedTotal}, server ${amounts.totalCharged}`,
+      account.environment,
+    );
   }
 
   // 3. Bot protection: rate limit, then Turnstile.
-  const ip = clientIp(req);
   try {
     const rl = await checkRateLimit(ip);
     if (rl.limited) {
       res.setHeader('Retry-After', '600');
-      return sendJson(res, 429, {
-        error: 'Too many payment attempts. Please wait 10 minutes and try again, or contact Hatton-Brown.',
-      });
+      return reject(
+        429,
+        { error: 'Too many payment attempts. Please wait 10 minutes and try again, or contact Hatton-Brown.' },
+        'rate_limited',
+        null,
+        account.environment,
+      );
     }
   } catch (err) {
     console.error('charge: rate-limit store unavailable:', err.message);
-    return sendJson(res, 503, { error: 'Payments are temporarily unavailable. Please try again shortly.' });
+    return reject(
+      503,
+      { error: 'Payments are temporarily unavailable. Please try again shortly.' },
+      'service_unavailable',
+      `rate-limit store: ${err.message}`,
+      account.environment,
+    );
   }
 
   const ts = await verifyTurnstile(values.turnstileToken, ip);
   if (!ts.ok) {
     console.warn(`charge: turnstile rejected (${ts.reason})`);
-    return sendJson(res, 400, { error: 'Security check failed. Please refresh the page and try again.' });
+    return reject(
+      400,
+      { error: 'Security check failed. Please refresh the page and try again.' },
+      'security_check',
+      ts.reason,
+      account.environment,
+    );
   }
 
   // 4. Authorize.net authCaptureTransaction with the server-calculated total.

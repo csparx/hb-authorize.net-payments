@@ -75,7 +75,23 @@ See `.env.example`. Per account (`HB`, `PW`, `EXPO`, `PWSHOW`): `AUTHNET_{ACCT}_
 Also `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (optional `SUPABASE_SCHEMA`, e.g. `hb_payments`, when the table is not in `public`), `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, and for email `RESEND_API_KEY`, `EMAIL_FROM` (optional: `INTERNAL_NOTIFY_EMAIL`, `SANDBOX_NOTIFY_EMAIL`, `EMAIL_REPLY_TO`, `EMAIL_TIMEZONE`).
 
 ## Database
-Apply `supabase/migrations/20261021000000_payment_transactions.sql`. RLS is enabled with no policies; only the service role (Vercel function) can read/write.
+Apply `supabase/migrations/20261021000000_payment_transactions.sql` and `20261229000000_payment_attempts.sql`. RLS is enabled with no policies; only the service role (Vercel function) can read/write.
+
+- `payment_transactions`: every charge that reached Authorize.net (approved, declined, error).
+- `payment_attempts`: every attempt that never got that far, so staff can follow up with people who couldn't pay.
+  `source = 'server'` rows come from `/api/charge` and `/api/config` (stage: `validation`, `security_check`,
+  `rate_limited`, `total_changed`, `service_unavailable`, `account_unavailable`, `form_config`, `honeypot`, `bad_request`).
+  `source = 'browser'` rows come from the form page via `POST /api/report` (stage: `form_load`, `card_read`,
+  `security_check`, `connection_lost`, `page_setup`). Capped at 20 rows per IP per 10 minutes. No card data or tokens.
+
+People who tried to pay and couldn't, newest first:
+
+```sql
+select created_at, account, stage, reason, message, first_name, last_name, company, email, phone, invoice_amount
+from hb_payments.payment_attempts
+where stage <> 'honeypot'
+order by created_at desc;
+```
 
 ## Develop / test
 ```
