@@ -1,5 +1,8 @@
 {
   "functions": {
-    "api/charge.js": { "maxDuration": 30 }
-  }
+    "api/charge.js": { "maxDuration": 30 },
+    "api/health.js": { "maxDuration": 60 }
+  },
+  "crons": [{ "path": "/api/health", "schedule": "*/15 * * * *" }],
+  "rewrites": [{ "source": "/status", "destination": "/api/status" }]
 }

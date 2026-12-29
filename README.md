@@ -93,6 +93,22 @@ where stage <> 'honeypot'
 order by created_at desc;
 ```
 
+## Status page and monitoring
+
+`/status?key=<STATUS_KEY>` shows whether everything is working, when the last check ran, a 24-hour timeline,
+and the people who tried to pay and couldn't. Vercel Cron calls `/api/health` every 15 minutes
+(`CRON_SECRET`); the page's "Run checks now" button runs it on demand. Results go in `health_runs`
+(`supabase/migrations/20261229010000_health_runs.sql`), kept 30 days.
+
+Checks: each payment link loads the current form (not Wufoo, right account, same fee math as the server);
+each account's Authorize.net credentials; Turnstile secret; database; email setup; Accept.js, Turnstile and
+the card lookup are reachable; real people turned away in the last 24h; payments missing their emails or
+erroring; days since the last payment; and every WordPress site in `HEALTH_SITES` (homepage up and fast, no
+"critical error" / database error / maintenance page, `/wp-json/` answering, SSL certificate not expiring).
+
+`HEALTH_ALERT_EMAIL` gets an email when something new breaks or needs a look, every 6 hours while something
+stays broken, and when everything recovers.
+
 ## Develop / test
 ```
 npm test        # no dependencies to install
