@@ -123,7 +123,7 @@
     var c = Number(p[0]) * 100 + Number((p[1] || '').padEnd(2, '0'));
     return c < 1 || c > 99999999 ? null : c;
   }
-  function feeOf(c) { return Math.floor((c * 3 + 50) / 100); }
+  function feeOf(c) { return Math.floor((c * 3) / 100); }
   function plain(c) { return Math.floor(c / 100) + '.' + String(c % 100).padStart(2, '0'); }
   function pretty(c) { return Math.floor(c / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + String(c % 100).padStart(2, '0'); }
   function effectiveFunding() {

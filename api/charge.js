@@ -6,7 +6,7 @@ import { getAccount } from '../lib/accounts.js';
 import { chargeCard } from '../lib/authnet.js';
 import { sendPaymentEmails } from '../lib/email.js';
 import { applyCors, clientIp, parseBody, sendJson } from '../lib/http.js';
-import { computeAmounts } from '../lib/money.js';
+import { computeAmounts, legacyTotalString } from '../lib/money.js';
 import { checkRateLimit } from '../lib/ratelimit.js';
 import { insertTransaction, updateTransaction } from '../lib/supabase.js';
 import { verifyTurnstile } from '../lib/turnstile.js';
@@ -52,7 +52,11 @@ export default async function handler(req, res) {
   // 2. Recalculate fee + total server-side. Browser-sent totals are never used for the charge.
   //    (Debit cards have no fee; that card type is browser-reported, see validate.js.)
   const amounts = computeAmounts(values.invoiceCents, values.cardFunding);
-  if (values.expectedTotal != null && values.expectedTotal !== amounts.totalCharged) {
+  if (
+    values.expectedTotal != null &&
+    values.expectedTotal !== amounts.totalCharged &&
+    values.expectedTotal !== legacyTotalString(values.invoiceCents, values.cardFunding)
+  ) {
     return sendJson(res, 409, {
       error: `The total changed to $${amounts.totalCharged}. Please review it and submit again.`,
     });

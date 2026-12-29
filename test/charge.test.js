@@ -348,3 +348,10 @@ test('emails follow each payment: live PW goes to INTERNAL_NOTIFY_EMAIL, sandbox
   assert.deepEqual(internal.json.to, ['tester@example.com']);
   assert.ok(internal.json.subject.startsWith('[SANDBOX] [HB]'));
 });
+
+test('a page still showing the old half-up total is accepted and charged the new total', async () => {
+  net = installFetch();
+  const res = await run(validBody({ invoiceAmount: '1234.56', expectedTotal: '1271.60' }));
+  assert.equal(res.statusCode, 200);
+  assert.match(JSON.stringify(find(net.calls, 'authorize.net')), /1271\.59/);
+});
