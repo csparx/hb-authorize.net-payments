@@ -192,3 +192,13 @@ test('a certificate that does not cover the address is explained plainly', async
   assert.equal(r.status, 'fail');
   assert.match(r.detail, /doesn't cover www\.pelice-expo\.com/);
 });
+
+test('alerts: the last broken item clearing sends a "fixed" email even if amber items remain', () => {
+  const before = run([c('site_a', 'fail', 'down'), c('quiet', 'warn', '19 days')]);
+  const after = run([c('site_a', 'ok', 'Up'), c('quiet', 'warn', '19 days')]);
+  const d = decideAlert(after, before, null);
+  assert.equal(d.kind, 'recovered');
+  const m = buildAlert(d, {});
+  assert.match(m.subject, /Fixed: nothing is broken now/);
+  assert.match(m.text, /19 days/);
+});
