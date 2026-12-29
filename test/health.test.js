@@ -185,3 +185,10 @@ test('status page: all good, stale schedule, and escapes customer-entered text',
   assert.ok(!html.includes('<script>x</script>'));
   assert.match(html, /Form had errors/);
 });
+
+test('a certificate that does not cover the address is explained plainly', async () => {
+  const f = async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ERR_TLS_CERT_ALTNAME_INVALID' } }); };
+  const r = await siteCheck('www.pelice-expo.com', f, Date.now(), tlsWith(60));
+  assert.equal(r.status, 'fail');
+  assert.match(r.detail, /doesn't cover www\.pelice-expo\.com/);
+});
