@@ -2,7 +2,7 @@ import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import {
-  confirmed, FORM_MARKERS, accountCheck, attemptsCheck, payPageCheck, runChecks, siteCheck, transactionsCheck, turnstileCheck,
+  confirmed, FORM_MARKERS, issueLinksCheck, requestFormCheck, accountCheck, attemptsCheck, payPageCheck, runChecks, siteCheck, transactionsCheck, turnstileCheck,
 } from '../lib/health.js';
 import { buildAlert, decideAlert } from '../lib/monitor.js';
 import { renderStatus } from '../api/status.js';
@@ -129,6 +129,8 @@ test('runChecks: everything healthy reports all systems go', async () => {
     if (u.includes('payment_transactions') && u.includes('status=eq.approved')) return res([{ created_at: new Date().toISOString(), account: 'hb' }]);
     if (u.includes('supabase.co')) return res([]);
     if (u.includes('/wp-json/')) return res('{"name":"x"}');
+    if (u.includes('/digital/')) return res(goodRequestPage(3));
+    if (u.includes('/issue-links')) return res('<form><input type="email" name="hbdi_links_email"></form>');
     return res('<html>fine</html>');
   };
   const run = await runChecks({ env: env(), fetchImpl: f, siteDeps: tlsWith(60), retryPauseMs: 0 });
@@ -224,4 +226,23 @@ test('a single failed attempt that works on retry is not reported as broken', as
   const down = async () => { m++; return { status: 'fail', detail: 'down' }; };
   assert.equal((await confirmed(down, { pauseMs: 0 })).status, 'fail');
   assert.equal(m, 2);
+});
+
+const goodRequestPage = (n) =>
+  `<form class="hbdi-rq-form" method="post"><select name="hbdi_issue"><option value="0">The latest issue</option>${'<option value="1">Issue</option>'.repeat(n)}</select><input type="email" name="hbdi_email"></form>`;
+
+test('issue request form: up, missing, empty issue list, page gone', async () => {
+  const r = await requestFormCheck('timberharvesting.com', async () => res(goodRequestPage(80)));
+  assert.equal(r.status, 'ok');
+  assert.match(r.detail, /80 issues/);
+  assert.equal((await requestFormCheck('x.com', async () => res('<p>Welcome</p>'))).status, 'fail');
+  assert.equal((await requestFormCheck('x.com', async () => res(goodRequestPage(0)))).status, 'warn');
+  assert.equal((await requestFormCheck('x.com', async () => res('Not found', 404))).status, 'fail');
+  assert.equal((await requestFormCheck('x.com', async () => res('<p>There has been a critical error on this website.</p>'))).status, 'fail');
+});
+
+test('staff issue-links page: up or broken', async () => {
+  assert.equal((await issueLinksCheck(async () => res('<input type="email" name="hbdi_links_email">'))).status, 'ok');
+  assert.equal((await issueLinksCheck(async () => res('<p>hi</p>'))).status, 'fail');
+  assert.equal((await issueLinksCheck(async () => res('', 500))).status, 'fail');
 });

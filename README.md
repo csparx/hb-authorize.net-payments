@@ -105,6 +105,8 @@ each account's Authorize.net credentials; Turnstile secret; database; email setu
 the card lookup are reachable; real people turned away in the last 24h; payments missing their emails or
 erroring; days since the last payment; and every WordPress site in `HEALTH_SITES` (homepage up and fast, no
 "critical error" / database error / maintenance page, `/wp-json/` answering, SSL certificate not expiring).
+Digital issue requests: each magazine's `/digital` request form is up with its issue list filled in
+(`HEALTH_REQUEST_SITES`), and the staff issue-links page on hattonbrown.net loads.
 
 `HEALTH_ALERT_EMAIL` gets an email only when something changes: a new problem appears (or gets worse, or more
 people get stuck paying), or a problem is resolved. A problem that's already been reported never emails again.
