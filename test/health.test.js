@@ -19,7 +19,7 @@ function liveCreds() {
 }
 const env = () => process.env;
 const res = (body, status = 200, headers = {}) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers });
-const goodForm = (code) => `<div id="hb-pay" data-account="${code}"><script>var API_BASE='https://hb-authorizenet-payments.vercel.app';function feeOf(c){return ${FORM_MARKERS.fee};} sendBeacon(API_BASE+'${FORM_MARKERS.reporting}')</script></div>`;
+const goodForm = (code) => `<div id="hb-pay" data-account="${code}"><script>var API_BASE='https://hb-authorizenet-payments.vercel.app';function feeOf(c){return ${FORM_MARKERS.fee};} sendBeacon(API_BASE+'${FORM_MARKERS.reporting}');sendBeacon(API_BASE+'${FORM_MARKERS.visits}')</script></div>`;
 
 /* ---- payment pages ---- */
 test('payment link redirecting to Wufoo is broken', async () => {
